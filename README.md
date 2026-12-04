@@ -110,17 +110,83 @@ database import succeeds.
 
 ## Kubernetes deployment
 
-The kubeadm deployment manifests are in `k8s/`; the app image is published to
-GitHub Container Registry by `.github/workflows/publish-image.yml` after a push
-to `main`. The cluster must have a default StorageClass and be able to pull
+The split manifests in `kubernetes/` are the active set for Minikube or kubeadm.
+The earlier consolidated manifests in `k8s/` are retained for reference; do not
+apply both sets to the same cluster. The app image is published to GitHub
+Container Registry by `.github/workflows/publish-image.yml` after a push to
+`main`. The cluster needs a default StorageClass and access to
 `ghcr.io/angelyse/smart-pharmacy:latest`.
 
-The Kubernetes manifests expect credentials and TLS certificates to be created
-as Kubernetes Secrets, including a `smart-pharmacy-auth` Secret with
-`bootstrap-admin-email` and `bootstrap-admin-password` for first-admin
-creation, and the database schema ConfigMap to be generated from
-`database/init.sql`. This workspace has no configured Kubernetes context, so
-the manifests have not been applied to a live kubeadm cluster.
+The application has two replicas; MySQL runs as a single-replica StatefulSet
+with a 5 GiB `ReadWriteOnce` claim and an internal-only Service. MySQL requires
+TLS. The app Secret mounts both the CA certificate and the exact server
+certificate because the Node.js client validates the CA and pins the server
+certificate. The local Compose demo's blank database passwords are not used in
+Kubernetes; create non-empty credentials in Kubernetes Secrets instead.
+
+Create the namespace and secrets first. Keep the source files in `.secrets/`
+and `kubernetes/certs/` out of Git; `kubernetes/secret.yaml` documents the
+required Secret names and keys but intentionally contains no secret values.
+Provide a CA certificate plus a MySQL server certificate whose DNS SAN includes
+`mysql`, and its private key. The server certificate must be signed by the
+provided CA. The credential files should contain only the raw value (no
+trailing newline). The following examples assume those files have been
+created securely:
+
+On a trusted Linux shell, create the ignored directories and a CA-signed
+certificate for the MySQL Service:
+
+```sh
+mkdir -p .secrets kubernetes/certs
+chmod 700 .secrets kubernetes/certs
+openssl genrsa -out kubernetes/certs/ca.key 4096
+openssl req -x509 -new -key kubernetes/certs/ca.key -sha256 -days 3650 -subj "/CN=smart-pharmacy-ca" -out kubernetes/certs/ca.crt
+openssl genrsa -out kubernetes/certs/server.key 2048
+openssl req -new -key kubernetes/certs/server.key -subj "/CN=mysql" -out kubernetes/certs/server.csr
+printf "subjectAltName=DNS:mysql,DNS:mysql.smart-pharmacy.svc,DNS:mysql.smart-pharmacy.svc.cluster.local\nextendedKeyUsage=serverAuth\n" > kubernetes/certs/server.ext
+openssl x509 -req -in kubernetes/certs/server.csr -CA kubernetes/certs/ca.crt -CAkey kubernetes/certs/ca.key -CAcreateserial -out kubernetes/certs/server.crt -days 825 -sha256 -extfile kubernetes/certs/server.ext
+chmod 600 kubernetes/certs/*.key
+```
+
+Create `.secrets/db-username`, `.secrets/db-password`, and
+`.secrets/db-root-password` with non-empty database credentials. For initial
+administrator provisioning, also create `.secrets/bootstrap-admin-email` and
+`.secrets/bootstrap-admin-password`; omit the `smart-pharmacy-auth` creation
+command after the first administrator has been set up.
+
+```sh
+kubectl apply -f kubernetes/namespace.yaml
+kubectl create secret generic smart-pharmacy-db -n smart-pharmacy --from-file=username=.secrets/db-username --from-file=password=.secrets/db-password --from-file=root-password=.secrets/db-root-password --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic mysql-server-tls -n smart-pharmacy --from-file=ca.crt=kubernetes/certs/ca.crt --from-file=tls.crt=kubernetes/certs/server.crt --from-file=tls.key=kubernetes/certs/server.key --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic smart-pharmacy-auth -n smart-pharmacy --from-file=bootstrap-admin-email=.secrets/bootstrap-admin-email --from-file=bootstrap-admin-password=.secrets/bootstrap-admin-password --dry-run=client -o yaml | kubectl apply -f -
+kubectl create configmap mysql-init -n smart-pharmacy --from-file=init.sql=database/init.sql --dry-run=client -o yaml | kubectl apply -f -
+```
+
+Apply the remaining resources in dependency order:
+
+```sh
+kubectl apply -f kubernetes/configmap.yaml
+kubectl apply -f kubernetes/mysql-pvc.yaml
+kubectl apply -f kubernetes/mysql-service.yaml
+kubectl apply -f kubernetes/mysql-deployment.yaml
+kubectl apply -f kubernetes/app-deployment.yaml
+kubectl apply -f kubernetes/app-service.yaml
+kubectl -n smart-pharmacy rollout status statefulset/mysql
+kubectl -n smart-pharmacy rollout status deployment/smart-pharmacy
+kubectl -n smart-pharmacy get deployments,pods,services,pvc
+```
+
+Use `http://<node-ip>:30080` for a kubeadm NodePort. With Minikube, use
+`minikube service smart-pharmacy -n smart-pharmacy --url`. Verify
+`/api/health` reports `"database":"connected"`. To demonstrate scaling, run
+`kubectl -n smart-pharmacy scale deployment/smart-pharmacy --replicas=3`.
+If GHCR is private, configure an `imagePullSecret` on the app Pod template.
+Enable `SESSION_COOKIE_SECURE=true` when the service is placed behind HTTPS.
+
+The workspace has no configured Kubernetes context, so these manifests have
+not been applied to a live cluster. YAML parsing is not a substitute for
+cluster-side validation; verify the StorageClass, TLS Secret contents, image
+pull access, and health endpoint in the target environment.
 
 ## Current features
 

@@ -25,3 +25,7 @@ Thumbs.db
 k8s/*.crt
 k8s/*.key
 k8s/*.pem
+kubernetes/certs/
+kubernetes/secrets/
+kubernetes/*.local.yaml
+.secrets/

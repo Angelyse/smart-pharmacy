@@ -1,0 +1,7 @@
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: smart-pharmacy
+  labels:
+    app.kubernetes.io/part-of: smart-pharmacy

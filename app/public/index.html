@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f4">
+    <title>Medicine inventory | Smart Pharmacy</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/" aria-label="Smart Pharmacy home">
+            <span class="brand-mark" aria-hidden="true">+</span>
+            <span>Smart Pharmacy</span>
+        </a>
+        <span class="storage-label"><span class="status-dot"></span> Shared MySQL inventory</span>
+    </header>
+
+    <main class="page-shell">
+        <section class="page-heading" aria-labelledby="page-title">
+            <div>
+                <p class="eyebrow">INVENTORY</p>
+                <h1 id="page-title">Medicine management</h1>
+                <p class="page-description">Keep medicine details, stock levels, and expiry dates in view.</p>
+            </div>
+            <button class="button button-primary" id="addMedicineButton" type="button">
+                <span aria-hidden="true">+</span> Add medicine
+            </button>
+        </section>
+
+        <div class="notice" id="appNotice" hidden>
+            <span id="appNoticeText" role="status" aria-live="polite"></span>
+            <button class="button button-secondary notice-action" id="importBrowserDataButton" type="button" hidden>
+                Import browser records
+            </button>
+        </div>
+
+        <section class="summary-grid" aria-label="Inventory summary">
+            <article class="summary-card">
+                <span class="summary-icon icon-violet" aria-hidden="true">M</span>
+                <div><p>Total medicines</p><strong id="totalMedicines">0</strong></div>
+            </article>
+            <article class="summary-card">
+                <span class="summary-icon icon-blue" aria-hidden="true">#</span>
+                <div><p>Total units</p><strong id="totalUnits">0</strong></div>
+            </article>
+            <article class="summary-card">
+                <span class="summary-icon icon-amber" aria-hidden="true">!</span>
+                <div><p>Low stock</p><strong id="lowStockCount">0</strong></div>
+            </article>
+            <article class="summary-card">
+                <span class="summary-icon icon-rose" aria-hidden="true">◷</span>
+                <div><p>Expiring in 30 days</p><strong id="expiringCount">0</strong></div>
+            </article>
+        </section>
+
+        <section class="inventory-panel" aria-labelledby="inventory-title">
+            <div class="panel-heading">
+                <div>
+                    <h2 id="inventory-title">Medicine list</h2>
+                    <p>Search your inventory or filter by stock and expiry status.</p>
+                </div>
+                <span class="record-count" id="recordCount">0 records</span>
+            </div>
+
+            <div class="toolbar">
+                <label class="search-field">
+                    <span class="search-icon" aria-hidden="true"></span>
+                    <span class="sr-only">Search medicines</span>
+                    <input id="medicineSearch" type="search" placeholder="Search name, category, or SKU">
+                </label>
+                <label class="filter-field">
+                    <span class="sr-only">Filter medicines</span>
+                    <select id="statusFilter">
+                        <option value="all">All medicines</option>
+                        <option value="low-stock">Low stock</option>
+                        <option value="expiring">Expiring soon</option>
+                        <option value="expired">Expired</option>
+                    </select>
+                </label>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Medicine</th>
+                            <th scope="col">Category</th>
+                            <th scope="col">Quantity</th>
+                            <th scope="col">Expiry date</th>
+                            <th scope="col">Status</th>
+                            <th scope="col"><span class="sr-only">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="medicineRows"></tbody>
+                </table>
+            </div>
+
+            <div class="empty-state" id="emptyState">
+                <span class="empty-icon" aria-hidden="true">+</span>
+                <h3 id="emptyTitle">Your inventory is ready</h3>
+                <p id="emptyDescription">Add a medicine to start tracking stock and expiry dates.</p>
+                <button class="button button-secondary" id="emptyAddButton" type="button">Add your first medicine</button>
+            </div>
+        </section>
+
+        <p class="prototype-note">Medicine records are stored in the shared database, not in this browser.</p>
+    </main>
+
+    <dialog class="medicine-dialog" id="medicineDialog" aria-labelledby="dialogTitle">
+        <form id="medicineForm">
+            <div class="dialog-heading">
+                <div>
+                    <p class="eyebrow">INVENTORY ITEM</p>
+                    <h2 id="dialogTitle">Add medicine</h2>
+                </div>
+                <button class="icon-button" id="closeDialogButton" type="button" aria-label="Close dialog">×</button>
+            </div>
+            <input id="medicineId" name="id" type="hidden">
+            <div class="form-grid">
+                <label class="form-field full-width">
+                    <span>Medicine name <b aria-hidden="true">*</b></span>
+                    <input name="name" type="text" maxlength="100" autocomplete="off" required>
+                </label>
+                <label class="form-field">
+                    <span>Category <b aria-hidden="true">*</b></span>
+                    <select name="category" required>
+                        <option value="">Select category</option>
+                        <option>Tablet</option>
+                        <option>Capsule</option>
+                        <option>Syrup</option>
+                        <option>Injection</option>
+                        <option>Cream / ointment</option>
+                        <option>Other</option>
+                    </select>
+                </label>
+                <label class="form-field">
+                    <span>SKU <small>Optional</small></span>
+                    <input name="sku" type="text" maxlength="40" autocomplete="off">
+                </label>
+                <label class="form-field">
+                    <span>Quantity (units) <b aria-hidden="true">*</b></span>
+                    <input name="quantity" type="number" min="0" step="1" required>
+                </label>
+                <label class="form-field">
+                    <span>Low-stock threshold <b aria-hidden="true">*</b></span>
+                    <input name="lowStockThreshold" type="number" min="1" step="1" value="10" required>
+                </label>
+                <label class="form-field full-width">
+                    <span>Expiry date <b aria-hidden="true">*</b></span>
+                    <input name="expiryDate" type="date" required>
+                </label>
+            </div>
+            <p class="form-error" id="formError" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button class="button button-secondary" id="cancelDialogButton" type="button">Cancel</button>
+                <button class="button button-primary" id="saveMedicineButton" type="submit">Save medicine</button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>

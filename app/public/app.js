@@ -1,0 +1,412 @@
+"use strict";
+
+const LEGACY_STORAGE_KEY = "smart-pharmacy.medicines.v1";
+const EXPIRY_WINDOW_DAYS = 30;
+
+const addMedicineButton = document.querySelector("#addMedicineButton");
+const emptyAddButton = document.querySelector("#emptyAddButton");
+const medicineDialog = document.querySelector("#medicineDialog");
+const medicineForm = document.querySelector("#medicineForm");
+const medicineRows = document.querySelector("#medicineRows");
+const medicineSearch = document.querySelector("#medicineSearch");
+const statusFilter = document.querySelector("#statusFilter");
+const emptyState = document.querySelector("#emptyState");
+const emptyTitle = document.querySelector("#emptyTitle");
+const emptyDescription = document.querySelector("#emptyDescription");
+const appNotice = document.querySelector("#appNotice");
+const appNoticeText = document.querySelector("#appNoticeText");
+const importBrowserDataButton = document.querySelector("#importBrowserDataButton");
+const formError = document.querySelector("#formError");
+const saveMedicineButton = document.querySelector("#saveMedicineButton");
+let medicines = [];
+let legacyMedicines = [];
+let legacyReadError = "";
+let apiConnected = false;
+let migrationInProgress = false;
+
+function showNotice(message, canImport = false) {
+    appNoticeText.textContent = message;
+    importBrowserDataButton.hidden = !canImport;
+    importBrowserDataButton.disabled = migrationInProgress;
+    importBrowserDataButton.textContent = `Import ${legacyMedicines.length} browser records`;
+    appNotice.hidden = !message;
+}
+
+function refreshNotice() {
+    if (legacyReadError) {
+        showNotice(legacyReadError);
+    } else if (legacyMedicines.length > 0) {
+        showNotice(
+            `Found ${legacyMedicines.length} medicine record${legacyMedicines.length === 1 ? "" : "s"} from the browser demo. Import them into the shared database.`,
+            apiConnected
+        );
+    } else {
+        showNotice("");
+    }
+}
+
+function isValidDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+    }
+
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isMedicine(value) {
+    return value !== null
+        && typeof value === "object"
+        && typeof value.id === "string"
+        && typeof value.name === "string"
+        && typeof value.category === "string"
+        && typeof value.sku === "string"
+        && Number.isInteger(value.quantity)
+        && value.quantity >= 0
+        && Number.isInteger(value.lowStockThreshold)
+        && value.lowStockThreshold >= 1
+        && isValidDate(value.expiryDate);
+}
+
+function readLegacyMedicines() {
+    const savedValue = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (savedValue === null) {
+        return [];
+    }
+
+    const parsedValue = JSON.parse(savedValue);
+    if (!Array.isArray(parsedValue) || !parsedValue.every(isMedicine)) {
+        throw new Error("The earlier browser-only records have an unexpected format.");
+    }
+    return parsedValue;
+}
+
+async function requestJson(url, options = {}) {
+    const response = await fetch(url, {
+        ...options,
+        headers: {
+            Accept: "application/json",
+            ...(options.body ? { "Content-Type": "application/json" } : {}),
+            ...options.headers
+        }
+    });
+    const text = await response.text();
+    let payload = null;
+    if (text) {
+        try {
+            payload = JSON.parse(text);
+        } catch (error) {
+            throw new Error("The server returned an invalid response.");
+        }
+    }
+    if (!response.ok) {
+        throw new Error(payload && payload.error ? payload.error : `Request failed (${response.status}).`);
+    }
+    return payload;
+}
+
+async function loadInventory() {
+    apiConnected = false;
+    try {
+        const loadedMedicines = await requestJson("/api/medicines");
+        if (!Array.isArray(loadedMedicines) || !loadedMedicines.every(isMedicine)) {
+            throw new Error("The server returned medicine data in an unexpected format.");
+        }
+        medicines = loadedMedicines;
+        apiConnected = true;
+        legacyReadError = "";
+        try {
+            legacyMedicines = readLegacyMedicines();
+        } catch (error) {
+            legacyMedicines = [];
+            legacyReadError = `Could not read earlier browser-only records: ${error.message}`;
+        }
+        refreshNotice();
+    } catch (error) {
+        medicines = [];
+        legacyMedicines = [];
+        showNotice(`Could not load the shared inventory: ${error.message}`);
+    }
+    render();
+}
+
+function startOfToday() {
+    return new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+}
+
+function daysUntilExpiry(expiryDate) {
+    const expiry = new Date(`${expiryDate}T00:00:00Z`);
+    return Math.floor((expiry.getTime() - startOfToday().getTime()) / 86400000);
+}
+
+function medicineStatus(medicine) {
+    const daysLeft = daysUntilExpiry(medicine.expiryDate);
+    if (daysLeft < 0) {
+        return { label: "Expired", className: "badge-expired" };
+    }
+    if (medicine.quantity <= medicine.lowStockThreshold) {
+        return { label: "Low stock", className: "badge-low" };
+    }
+    if (daysLeft <= EXPIRY_WINDOW_DAYS) {
+        return { label: "Expiring soon", className: "badge-expiring" };
+    }
+    return { label: "In stock", className: "badge-good" };
+}
+
+function isExpiringSoon(medicine) {
+    const daysLeft = daysUntilExpiry(medicine.expiryDate);
+    return daysLeft >= 0 && daysLeft <= EXPIRY_WINDOW_DAYS;
+}
+
+function formatExpiryDate(value) {
+    return new Intl.DateTimeFormat(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC"
+    }).format(new Date(`${value}T00:00:00Z`));
+}
+
+function createCell(className, value) {
+    const cell = document.createElement("td");
+    if (className) {
+        cell.className = className;
+    }
+    cell.textContent = value;
+    return cell;
+}
+
+function createMedicineRow(medicine) {
+    const row = document.createElement("tr");
+    const medicineCell = document.createElement("td");
+    const medicineInfo = document.createElement("div");
+    const name = document.createElement("strong");
+    name.className = "medicine-name";
+    name.textContent = medicine.name;
+    medicineInfo.append(name);
+
+    if (medicine.sku) {
+        const sku = document.createElement("span");
+        sku.className = "medicine-sku";
+        sku.textContent = `SKU ${medicine.sku}`;
+        medicineInfo.append(sku);
+    }
+    medicineCell.append(medicineInfo);
+    row.append(medicineCell);
+    row.append(createCell("", medicine.category));
+    row.append(createCell("quantity-cell", `${medicine.quantity} units`));
+    row.append(createCell("", formatExpiryDate(medicine.expiryDate)));
+
+    const status = medicineStatus(medicine);
+    const statusCell = document.createElement("td");
+    const badge = document.createElement("span");
+    badge.className = `status-badge ${status.className}`;
+    badge.textContent = status.label;
+    statusCell.append(badge);
+    row.append(statusCell);
+
+    const actions = document.createElement("td");
+    actions.className = "actions-cell";
+    const editButton = document.createElement("button");
+    editButton.className = "text-button";
+    editButton.type = "button";
+    editButton.textContent = "Edit";
+    editButton.setAttribute("aria-label", `Edit ${medicine.name}`);
+    editButton.addEventListener("click", () => openMedicineDialog(medicine));
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "text-button text-button-danger";
+    deleteButton.type = "button";
+    deleteButton.textContent = "Delete";
+    deleteButton.setAttribute("aria-label", `Delete ${medicine.name}`);
+    deleteButton.addEventListener("click", () => deleteMedicine(medicine));
+    actions.append(editButton, deleteButton);
+    row.append(actions);
+    return row;
+}
+
+function matchesFilter(medicine, filter) {
+    if (filter === "low-stock") {
+        return medicine.quantity <= medicine.lowStockThreshold;
+    }
+    if (filter === "expiring") {
+        return isExpiringSoon(medicine);
+    }
+    if (filter === "expired") {
+        return daysUntilExpiry(medicine.expiryDate) < 0;
+    }
+    return true;
+}
+
+function render() {
+    const query = medicineSearch.value.trim().toLocaleLowerCase();
+    const filter = statusFilter.value;
+    const visibleMedicines = medicines
+        .filter((medicine) => {
+            const searchText = `${medicine.name} ${medicine.category} ${medicine.sku}`.toLocaleLowerCase();
+            return searchText.includes(query) && matchesFilter(medicine, filter);
+        })
+        .sort((first, second) => first.name.localeCompare(second.name));
+
+    medicineRows.replaceChildren(...visibleMedicines.map(createMedicineRow));
+    document.querySelector("#totalMedicines").textContent = String(medicines.length);
+    document.querySelector("#totalUnits").textContent = String(
+        medicines.reduce((total, medicine) => total + medicine.quantity, 0)
+    );
+    document.querySelector("#lowStockCount").textContent = String(
+        medicines.filter((medicine) => medicine.quantity <= medicine.lowStockThreshold).length
+    );
+    document.querySelector("#expiringCount").textContent = String(
+        medicines.filter(isExpiringSoon).length
+    );
+    document.querySelector("#recordCount").textContent =
+        `${visibleMedicines.length} ${visibleMedicines.length === 1 ? "record" : "records"}`;
+
+    const hasVisibleMedicines = visibleMedicines.length > 0;
+    emptyState.hidden = hasVisibleMedicines;
+    if (!hasVisibleMedicines) {
+        const hasInventory = medicines.length > 0;
+        emptyTitle.textContent = hasInventory ? "No medicines match" : "Your inventory is ready";
+        emptyDescription.textContent = hasInventory
+            ? "Try a different search or filter."
+            : apiConnected
+                ? "Add a medicine to the shared inventory to get started."
+                : "The shared inventory is unavailable. Check the server and database, then reload.";
+        emptyAddButton.hidden = hasInventory || !apiConnected;
+    }
+    addMedicineButton.disabled = !apiConnected;
+}
+
+function setFormError(message) {
+    formError.textContent = message;
+    formError.hidden = !message;
+}
+
+function openMedicineDialog(medicine) {
+    if (!apiConnected) {
+        return;
+    }
+
+    medicineForm.reset();
+    setFormError("");
+    document.querySelector("#medicineId").value = medicine ? medicine.id : "";
+    document.querySelector("#dialogTitle").textContent = medicine ? "Edit medicine" : "Add medicine";
+    saveMedicineButton.textContent = medicine ? "Save changes" : "Save medicine";
+
+    if (medicine) {
+        medicineForm.elements.name.value = medicine.name;
+        medicineForm.elements.category.value = medicine.category;
+        medicineForm.elements.sku.value = medicine.sku;
+        medicineForm.elements.quantity.value = String(medicine.quantity);
+        medicineForm.elements.lowStockThreshold.value = String(medicine.lowStockThreshold);
+        medicineForm.elements.expiryDate.value = medicine.expiryDate;
+    }
+    medicineDialog.showModal();
+    medicineForm.elements.name.focus();
+}
+
+async function deleteMedicine(medicine) {
+    if (!apiConnected || !window.confirm(`Delete ${medicine.name} from the shared inventory?`)) {
+        return;
+    }
+
+    try {
+        await requestJson(`/api/medicines/${encodeURIComponent(medicine.id)}`, { method: "DELETE" });
+        medicines = medicines.filter((item) => item.id !== medicine.id);
+        refreshNotice();
+        render();
+    } catch (error) {
+        showNotice(`Could not delete ${medicine.name}: ${error.message}`);
+    }
+}
+
+async function importBrowserRecords() {
+    if (!apiConnected || migrationInProgress || legacyMedicines.length === 0) {
+        return;
+    }
+
+    const existingIds = new Set(medicines.map((medicine) => medicine.id));
+    const recordsToImport = legacyMedicines.filter((medicine) => !existingIds.has(medicine.id));
+    migrationInProgress = true;
+    showNotice("Importing browser records into the shared inventory...");
+
+    try {
+        let imported = 0;
+        if (recordsToImport.length > 0) {
+            const result = await requestJson("/api/medicines/import", {
+                method: "POST",
+                body: JSON.stringify({ medicines: recordsToImport })
+            });
+            imported = result.imported;
+        }
+        window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+        legacyMedicines = [];
+        legacyReadError = "";
+        await loadInventory();
+        showNotice(
+            imported > 0
+                ? `Imported ${imported} browser record${imported === 1 ? "" : "s"} into the shared inventory.`
+                : "These browser records were already imported."
+        );
+    } catch (error) {
+        showNotice(`Could not import browser records: ${error.message}`, true);
+    } finally {
+        migrationInProgress = false;
+        if (legacyMedicines.length > 0) {
+            importBrowserDataButton.disabled = false;
+        }
+    }
+}
+
+addMedicineButton.addEventListener("click", () => openMedicineDialog(null));
+emptyAddButton.addEventListener("click", () => openMedicineDialog(null));
+document.querySelector("#closeDialogButton").addEventListener("click", () => medicineDialog.close());
+document.querySelector("#cancelDialogButton").addEventListener("click", () => medicineDialog.close());
+medicineSearch.addEventListener("input", render);
+statusFilter.addEventListener("change", render);
+importBrowserDataButton.addEventListener("click", importBrowserRecords);
+
+medicineForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    setFormError("");
+
+    if (!apiConnected || !medicineForm.reportValidity()) {
+        return;
+    }
+
+    const formData = new FormData(medicineForm);
+    const medicine = {
+        name: String(formData.get("name")).trim(),
+        category: String(formData.get("category")),
+        sku: String(formData.get("sku")).trim(),
+        quantity: Number(formData.get("quantity")),
+        lowStockThreshold: Number(formData.get("lowStockThreshold")),
+        expiryDate: String(formData.get("expiryDate"))
+    };
+    const id = String(formData.get("id"));
+
+    saveMedicineButton.disabled = true;
+    try {
+        const savedMedicine = await requestJson(
+            id ? `/api/medicines/${encodeURIComponent(id)}` : "/api/medicines",
+            {
+                method: id ? "PUT" : "POST",
+                body: JSON.stringify(medicine)
+            }
+        );
+        medicines = id
+            ? medicines.map((item) => item.id === id ? savedMedicine : item)
+            : [...medicines, savedMedicine];
+        medicineDialog.close();
+        refreshNotice();
+        render();
+    } catch (error) {
+        setFormError(error.message);
+    } finally {
+        saveMedicineButton.disabled = false;
+    }
+});
+
+showNotice("Connecting to the shared inventory...");
+render();
+loadInventory();

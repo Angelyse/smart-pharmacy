@@ -6,3 +6,4 @@
 backups
 logs
 *.log
+/minikube-linux-amd64

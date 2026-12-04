@@ -114,8 +114,17 @@ The split manifests in `kubernetes/` are the active set for Minikube or kubeadm.
 The earlier consolidated manifests in `k8s/` are retained for reference; do not
 apply both sets to the same cluster. The app image is published to GitHub
 Container Registry by `.github/workflows/publish-image.yml` after a push to
-`main`. The cluster needs a default StorageClass and access to
-`ghcr.io/angelyse/smart-pharmacy:latest`.
+`main`. The app Deployment defaults to a local `smart-pharmacy:local` image so
+Minikube does not depend on anonymous access to GHCR. Build it from the
+repository root before applying the app Deployment:
+
+```sh
+minikube image build -t smart-pharmacy:local -f docker/Dockerfile .
+```
+
+For a remote kubeadm cluster, change the app image to
+`ghcr.io/angelyse/smart-pharmacy:latest` and configure an `imagePullSecret` if
+the GHCR package is private. All clusters need a default StorageClass.
 
 The application has two replicas; MySQL runs as a single-replica StatefulSet
 with a 5 GiB `ReadWriteOnce` claim and an internal-only Service. MySQL requires
@@ -176,17 +185,17 @@ kubectl -n smart-pharmacy rollout status deployment/smart-pharmacy
 kubectl -n smart-pharmacy get deployments,pods,services,pvc
 ```
 
-Use `http://<node-ip>:30080` for a kubeadm NodePort. With Minikube, use
-`minikube service smart-pharmacy -n smart-pharmacy --url`. Verify
-`/api/health` reports `"database":"connected"`. To demonstrate scaling, run
+Use `http://<node-ip>:30080` for a kubeadm NodePort. With Minikube, run
+`minikube service smart-pharmacy -n smart-pharmacy --url` and leave that
+terminal open; it prints a tunneled localhost URL. From another terminal, curl
+the printed URL with `/api/health` and verify `"database":"connected"`. To
+demonstrate scaling, run
 `kubectl -n smart-pharmacy scale deployment/smart-pharmacy --replicas=3`.
 If GHCR is private, configure an `imagePullSecret` on the app Pod template.
 Enable `SESSION_COOKIE_SECURE=true` when the service is placed behind HTTPS.
-
-The workspace has no configured Kubernetes context, so these manifests have
-not been applied to a live cluster. YAML parsing is not a substitute for
-cluster-side validation; verify the StorageClass, TLS Secret contents, image
-pull access, and health endpoint in the target environment.
+NodePort traffic is not guaranteed to be reachable at `localhost:30080` from
+every host/WSL setup. Before deploying to another cluster, confirm its context,
+StorageClass, TLS Secret, and image-pull access.
 
 ## Current features
 

@@ -3,11 +3,13 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+    profiles:
+      - application
     environment:
       PORT: "3000"
       DB_HOST: db
       DB_PORT: "3306"
-      DB_NAME: ${MYSQL_DATABASE:-smart_pharmacy}
+      DB_NAME: ${DB_NAME:-smart_pharmacy}
       DB_USER: ${DB_USER:-pharmacy_app}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the root .env file}
       DB_SSL_CA: /etc/mysql-certs/ca.pem
@@ -37,14 +39,9 @@ services:
     image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in the root .env file}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-smart_pharmacy}
-      MYSQL_USER: ${DB_USER:-pharmacy_app}
-      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the root .env file}
-    ports:
-      - "127.0.0.1:${MYSQL_PUBLISHED_PORT:-3307}:3306"
+      MYSQL_ROOT_HOST: "%"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./database/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -71,6 +68,22 @@ services:
       - mysql_data:/mysql-data:ro
       - mysql_tls:/certs
     restart: "no"
+
+  phpmyadmin:
+    image: phpmyadmin:5-apache
+    environment:
+      PMA_HOST: db
+      PMA_PORT: "3306"
+      PMA_SSL: "1"
+      PMA_SSL_VERIFY: "0"
+    ports:
+      - "127.0.0.1:${PMA_PUBLISHED_PORT:-8080}:80"
+    depends_on:
+      db:
+        condition: service_healthy
+      mysql-cert-export:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 volumes:
   mysql_data:

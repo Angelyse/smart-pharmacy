@@ -19,22 +19,41 @@ interface after startup.
 - HTML, CSS, and vanilla JavaScript
 - MySQL 8.4 with the `mysql2` driver
 - Docker Compose for the app and database
-- Kubernetes configuration is not implemented yet
+- Kubernetes manifests and a GitHub Actions image-publishing workflow
 
 ## Run with Docker Compose
 
-1. Copy `.env.example` to `.env` in the project root.
-2. Change the sample database passwords in `.env` if the machine is shared.
-3. From the project root, run:
+From the project root, run:
 
 ```powershell
+Copy-Item .env.example .env
 docker compose up --build -d
 ```
 
+For a shared machine, change the sample passwords in `.env` before starting.
 Open `http://localhost:3000`. Check `http://localhost:3000/api/health` for the
 application and database health. To see logs, run `docker compose logs -f app`.
 Stop the services with `docker compose down`; the named MySQL volume keeps
-inventory data between restarts.
+inventory data between restarts. The app and database ports bind to the local
+machine only. Authentication is not implemented yet, so do not expose this
+development setup to an untrusted network.
+
+Earlier browser-only demo records remain in that browser until you use the
+“Import browser records” button. The browser copy is removed only after the
+database import succeeds.
+
+## Kubernetes deployment
+
+The kubeadm deployment manifests are in `k8s/`; the app image is published to
+GitHub Container Registry by `.github/workflows/publish-image.yml` after a push
+to `main`. The cluster must have a default StorageClass and be able to pull
+`ghcr.io/angelyse/smart-pharmacy:latest`.
+
+The Kubernetes manifests expect credentials and TLS certificates to be created
+as Kubernetes Secrets, and the database schema ConfigMap to be generated from
+`database/init.sql`. Follow the command-by-command evidence and deployment
+notes in `REPORT.md`. This workspace has no configured Kubernetes context, so
+the manifests have not been applied to a live kubeadm cluster.
 
 ## Current features
 
@@ -48,7 +67,8 @@ inventory data between restarts.
 ## Suggested next steps
 
 - Add stock movement history and user authentication
-- Add API integration tests and Kubernetes deployment configuration
+- Deploy the manifests to the Ubuntu kubeadm cluster and capture real evidence
+- Add automated API integration tests
 
 ## Run tests
 

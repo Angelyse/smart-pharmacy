@@ -15,8 +15,13 @@ echo "Starting Smart Pharmacy backup..."
 
 
 tar -czf "$BACKUP_FILE" \
+    --exclude='node_modules' \
+    --exclude='*/node_modules' \
+    --exclude='.env*' \
+    --exclude='*/.env*' \
     -C "$PROJECT_DIR" \
-    app database scripts config docs
+    app database scripts config docs docker k8s .github \
+    README.md REPORT.md .gitignore .dockerignore docker-compose.yml
 
 if [ $? -eq 0 ]; then
     echo "Backup completed successfully!"

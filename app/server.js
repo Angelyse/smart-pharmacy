@@ -2,8 +2,9 @@
 
 const express = require("express");
 const mysql = require("mysql2/promise");
+const fs = require("fs");
 const path = require("path");
-const { randomUUID } = require("crypto");
+const { randomUUID, X509Certificate } = require("crypto");
 const { ValidationError, parseMedicine, parseLegacyMedicine } = require("./validation");
 
 const app = express();
@@ -28,11 +29,32 @@ const pool = mysql.createPool({
     database: process.env.DB_NAME || "smart_pharmacy",
     waitForConnections: true,
     connectionLimit: 10,
-    dateStrings: ["DATE"]
+    dateStrings: ["DATE"],
+    ssl: process.env.DB_SSL_CA
+        ? {
+            ca: fs.readFileSync(process.env.DB_SSL_CA),
+            rejectUnauthorized: true,
+            checkServerIdentity: (hostname, certificate) => {
+                if (!process.env.DB_SSL_SERVER_CERT) {
+                    return new Error("DB_SSL_SERVER_CERT must be set when TLS is enabled.");
+                }
+                const expectedCertificate = new X509Certificate(
+                    fs.readFileSync(process.env.DB_SSL_SERVER_CERT)
+                );
+                if (!certificate.raw.equals(expectedCertificate.raw)) {
+                    return new Error(`MySQL presented an unexpected TLS certificate for ${hostname}.`);
+                }
+            }
+        }
+        : undefined
 });
 
 app.use(express.json({ limit: "256kb" }));
 app.use(express.static(path.join(__dirname, "public")));
+
+app.get("/api/live", (req, res) => {
+    res.status(200).json({ status: "alive" });
+});
 
 const medicineSelect = `
     SELECT

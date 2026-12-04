@@ -20,3 +20,8 @@ Thumbs.db
 # Editor files
 .vscode/
 .idea/
+
+# Local Kubernetes TLS material
+k8s/*.crt
+k8s/*.key
+k8s/*.pem

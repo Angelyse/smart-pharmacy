@@ -10,6 +10,7 @@ data:
   DB_NAME: smart_pharmacy
   DB_SSL_CA: /etc/mysql-certs/ca.crt
   DB_SSL_SERVER_CERT: /etc/mysql-certs/ca.crt
+  SESSION_COOKIE_SECURE: "false"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -58,6 +59,18 @@ spec:
                 secretKeyRef:
                   name: smart-pharmacy-db
                   key: password
+            - name: BOOTSTRAP_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: smart-pharmacy-auth
+                  key: bootstrap-admin-email
+                  optional: true
+            - name: BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: smart-pharmacy-auth
+                  key: bootstrap-admin-password
+                  optional: true
           volumeMounts:
             - name: mysql-ca
               mountPath: /etc/mysql-certs

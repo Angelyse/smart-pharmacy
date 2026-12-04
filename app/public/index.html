@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f5f7f4">
+    <meta name="theme-color" content="#f3f7f5">
     <title>Medicine inventory | Smart Pharmacy</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
@@ -12,61 +12,176 @@
     <header class="topbar">
         <a class="brand" href="/" aria-label="Smart Pharmacy home">
             <span class="brand-mark" aria-hidden="true">+</span>
-            <span>Smart Pharmacy</span>
+            <span class="brand-copy">
+                <strong>Smart Pharmacy</strong>
+                <span>Inventory workspace</span>
+            </span>
         </a>
-        <span class="storage-label"><span class="status-dot"></span> Shared MySQL inventory</span>
+        <div class="topbar-actions">
+            <span class="storage-label"><span class="status-dot"></span> Shared MySQL inventory</span>
+            <div class="account-controls" id="accountControls" hidden>
+                <span id="accountLabel"></span>
+                <button class="button button-secondary" id="logoutButton" type="button">Sign out</button>
+            </div>
+        </div>
     </header>
 
-    <main class="page-shell">
-        <section class="page-heading" aria-labelledby="page-title">
-            <div>
-                <p class="eyebrow">INVENTORY</p>
-                <h1 id="page-title">Medicine management</h1>
-                <p class="page-description">Keep medicine details, stock levels, and expiry dates in view.</p>
+    <main class="auth-shell" id="loginPanel" hidden>
+        <section class="auth-story" aria-label="Smart Pharmacy">
+            <span class="auth-story-mark" aria-hidden="true">+</span>
+            <p class="auth-story-label">SMART PHARMACY</p>
+            <h2>Care starts<br>with clarity.</h2>
+            <p>One calm workspace to keep medicine stock, expiry dates, and your team in sync.</p>
+            <div class="auth-story-status"><span class="status-dot"></span> Private pharmacy workspace</div>
+            <span class="auth-story-decoration" aria-hidden="true">✚</span>
+        </section>
+        <section class="auth-card" aria-labelledby="loginTitle">
+            <p class="eyebrow">ACCOUNT ACCESS</p>
+            <h1 id="loginTitle">Sign in to Smart Pharmacy</h1>
+            <p class="page-description">Use your pharmacy account to access the shared inventory.</p>
+            <p class="notice" id="setupNotice" hidden>
+                No administrator is set up yet. Set <code>BOOTSTRAP_ADMIN_EMAIL</code> and
+                <code>BOOTSTRAP_ADMIN_PASSWORD</code> in the app environment, then restart the app.
+            </p>
+            <form class="auth-form" id="loginForm">
+                <label class="form-field">
+                    <span>Email address</span>
+                    <input name="email" type="email" autocomplete="username" maxlength="254" required>
+                </label>
+                <label class="form-field">
+                    <span>Password</span>
+                    <input name="password" type="password" autocomplete="current-password" required>
+                </label>
+                <p class="form-error" id="loginError" role="alert" hidden></p>
+                <button class="button button-primary" id="loginButton" type="submit">Sign in</button>
+            </form>
+        </section>
+    </main>
+
+    <main class="page-shell" id="applicationShell" hidden>
+        <nav class="page-nav" aria-label="Main navigation">
+            <button class="page-nav-button is-active" type="button" data-page-target="overviewPage" aria-current="page">
+                <span class="nav-symbol nav-overview" aria-hidden="true"></span>
+                Overview
+            </button>
+            <button class="page-nav-button" type="button" data-page-target="inventoryPage">
+                <span class="nav-symbol nav-inventory" aria-hidden="true"></span>
+                Medicines
+            </button>
+            <button class="page-nav-button" id="teamNavButton" type="button" data-page-target="teamPage" hidden>
+                <span class="nav-symbol nav-team" aria-hidden="true"></span>
+                Team
+            </button>
+        </nav>
+
+        <section class="app-page" id="overviewPage">
+            <section class="dashboard-welcome" aria-labelledby="dashboardTitle">
+                <div class="welcome-copy">
+                    <p class="eyebrow" id="dashboardDate">PHARMACY OVERVIEW</p>
+                    <h1 id="dashboardTitle">Your pharmacy, at a glance</h1>
+                    <p class="welcome-description">Monitor medicine availability and expiry dates across your inventory.</p>
+                </div>
+                <button class="button button-light" id="dashboardAddButton" type="button">
+                    <span aria-hidden="true">+</span> Add medicine
+                </button>
+                <span class="welcome-decoration" aria-hidden="true">✚</span>
+            </section>
+
+            <section class="summary-grid" aria-label="Inventory summary">
+                <article class="summary-card">
+                    <span class="summary-icon summary-green" aria-hidden="true">✚</span>
+                    <div class="summary-content">
+                        <span class="summary-label">Total medicines</span>
+                        <strong class="summary-value" id="totalMedicines">0</strong>
+                        <span class="summary-hint">In your inventory</span>
+                    </div>
+                </article>
+                <article class="summary-card">
+                    <span class="summary-icon summary-blue" aria-hidden="true">▤</span>
+                    <div class="summary-content">
+                        <span class="summary-label">Total units</span>
+                        <strong class="summary-value" id="totalUnits">0</strong>
+                        <span class="summary-hint">Available across stock</span>
+                    </div>
+                </article>
+                <article class="summary-card">
+                    <span class="summary-icon summary-amber" aria-hidden="true">!</span>
+                    <div class="summary-content">
+                        <span class="summary-label">Low stock</span>
+                        <strong class="summary-value" id="lowStockCount">0</strong>
+                        <span class="summary-hint">At or below threshold</span>
+                    </div>
+                </article>
+                <article class="summary-card">
+                    <span class="summary-icon summary-red" aria-hidden="true">◷</span>
+                    <div class="summary-content">
+                        <span class="summary-label">Expiring in 30 days</span>
+                        <strong class="summary-value" id="expiringCount">0</strong>
+                        <span class="summary-hint">Needs a closer look</span>
+                    </div>
+                </article>
+            </section>
+
+            <div class="overview-grid">
+                <section class="inventory-panel attention-panel" aria-labelledby="attentionTitle">
+                    <div class="panel-heading">
+                        <div>
+                            <h2 id="attentionTitle">Needs attention</h2>
+                            <p>Stock and expiry items that may need action.</p>
+                        </div>
+                        <button class="text-link" type="button" data-page-target="inventoryPage">View inventory <span aria-hidden="true">→</span></button>
+                    </div>
+                    <div class="attention-list" id="attentionList"></div>
+                </section>
+                <aside class="inventory-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h2>Quick actions</h2>
+                            <p>Keep your pharmacy stock up to date.</p>
+                        </div>
+                    </div>
+                    <div class="quick-actions">
+                        <button class="quick-action" id="quickAddButton" type="button">
+                            <span class="quick-action-icon" aria-hidden="true">+</span>
+                            <span class="quick-action-copy">
+                                <strong>Add a medicine</strong>
+                                <span>Enter stock and expiry details</span>
+                            </span>
+                        </button>
+                        <button class="quick-action" type="button" data-page-target="inventoryPage">
+                            <span class="quick-action-icon" aria-hidden="true">→</span>
+                            <span class="quick-action-copy">
+                                <strong>Browse inventory</strong>
+                                <span>Search and manage all medicines</span>
+                            </span>
+                        </button>
+                    </div>
+                </aside>
             </div>
-            <button class="button button-primary" id="addMedicineButton" type="button">
-                <span aria-hidden="true">+</span> Add medicine
-            </button>
         </section>
 
-        <div class="notice" id="appNotice" hidden>
-            <span id="appNoticeText" role="status" aria-live="polite"></span>
-            <button class="button button-secondary notice-action" id="importBrowserDataButton" type="button" hidden>
-                Import browser records
-            </button>
-        </div>
+        <section class="app-page" id="inventoryPage" hidden>
+            <section class="page-heading" aria-labelledby="inventoryPageTitle">
+                <div>
+                    <p class="eyebrow">PHARMACY STOCK</p>
+                    <h1 id="inventoryPageTitle">Medicine inventory</h1>
+                    <p class="page-description">Search, review, and update the medicines in your pharmacy.</p>
+                </div>
+                <button class="button button-primary" id="addMedicineButton" type="button">
+                    <span aria-hidden="true">+</span> Add medicine
+                </button>
+            </section>
 
-        <section class="summary-grid" aria-label="Inventory summary">
-            <article class="summary-card">
-                <span class="summary-icon icon-violet" aria-hidden="true">M</span>
-                <div><p>Total medicines</p><strong id="totalMedicines">0</strong></div>
-            </article>
-            <article class="summary-card">
-                <span class="summary-icon icon-blue" aria-hidden="true">#</span>
-                <div><p>Total units</p><strong id="totalUnits">0</strong></div>
-            </article>
-            <article class="summary-card">
-                <span class="summary-icon icon-amber" aria-hidden="true">!</span>
-                <div><p>Low stock</p><strong id="lowStockCount">0</strong></div>
-            </article>
-            <article class="summary-card">
-                <span class="summary-icon icon-rose" aria-hidden="true">◷</span>
-                <div><p>Expiring in 30 days</p><strong id="expiringCount">0</strong></div>
-            </article>
-        </section>
+            <div class="notice" id="appNotice" hidden>
+                <span id="appNoticeText" role="status" aria-live="polite"></span>
+                <button class="button button-secondary notice-action" id="importBrowserDataButton" type="button" hidden>
+                    Import browser records
+                </button>
+            </div>
 
         <section class="inventory-panel" aria-labelledby="inventory-title">
-            <div class="panel-heading">
-                <div>
-                    <h2 id="inventory-title">Medicine list</h2>
-                    <p>Search your inventory or filter by stock and expiry status.</p>
-                </div>
-                <span class="record-count" id="recordCount">0 records</span>
-            </div>
-
-            <div class="toolbar">
+            <div class="inventory-toolbar">
                 <label class="search-field">
-                    <span class="search-icon" aria-hidden="true"></span>
                     <span class="sr-only">Search medicines</span>
                     <input id="medicineSearch" type="search" placeholder="Search name, category, or SKU">
                 </label>
@@ -79,10 +194,11 @@
                         <option value="expired">Expired</option>
                     </select>
                 </label>
+                <span class="inventory-count" id="recordCount">0 records</span>
             </div>
 
-            <div class="table-wrap">
-                <table>
+            <div class="table-scroll">
+                <table class="inventory-table">
                     <thead>
                         <tr>
                             <th scope="col">Medicine</th>
@@ -90,36 +206,93 @@
                             <th scope="col">Quantity</th>
                             <th scope="col">Expiry date</th>
                             <th scope="col">Status</th>
-                            <th scope="col"><span class="sr-only">Actions</span></th>
+                            <th scope="col" class="actions-heading"><span class="sr-only">Actions</span></th>
                         </tr>
                     </thead>
                     <tbody id="medicineRows"></tbody>
                 </table>
             </div>
 
-            <div class="empty-state" id="emptyState">
-                <span class="empty-icon" aria-hidden="true">+</span>
-                <h3 id="emptyTitle">Your inventory is ready</h3>
+            <div class="empty-state" id="emptyState" hidden>
+                <strong id="emptyTitle">Your inventory is ready</strong>
                 <p id="emptyDescription">Add a medicine to start tracking stock and expiry dates.</p>
                 <button class="button button-secondary" id="emptyAddButton" type="button">Add your first medicine</button>
             </div>
         </section>
+        </section>
 
-        <p class="prototype-note">Medicine records are stored in the shared database, not in this browser.</p>
+        <section class="app-page" id="teamPage" hidden>
+            <section class="page-heading" aria-labelledby="teamPageTitle">
+                <div>
+                    <p class="eyebrow">PEOPLE & ACCESS</p>
+                    <h1 id="teamPageTitle">Team accounts</h1>
+                    <p class="page-description">Manage who can access your pharmacy workspace.</p>
+                </div>
+            </section>
+
+        <div class="team-layout" id="usersPanel" hidden>
+            <section class="admin-panel" aria-labelledby="createUserTitle">
+                <h2 id="createUserTitle">Create an account</h2>
+                <p>Add a pharmacist or administrator to this pharmacy workspace.</p>
+                <form class="form-grid" id="userForm">
+                    <label class="form-field">
+                        <span>Email address</span>
+                        <input name="email" type="email" autocomplete="off" maxlength="254" required>
+                    </label>
+                    <label class="form-field">
+                        <span>Password</span>
+                        <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+                        <small class="form-help">Use at least 12 characters.</small>
+                    </label>
+                    <label class="form-field">
+                        <span>Role</span>
+                        <select name="role" required>
+                            <option value="pharmacist">Pharmacist</option>
+                            <option value="admin">Administrator</option>
+                        </select>
+                    </label>
+                    <button class="button button-primary" id="createUserButton" type="submit">Create account</button>
+                    <p class="form-error" id="userFormError" role="alert" hidden></p>
+                </form>
+            </section>
+            <section class="inventory-panel" aria-labelledby="usersTitle">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="usersTitle">Team accounts</h2>
+                        <p>Review and update account access.</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table class="inventory-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Email</th>
+                                <th scope="col">Role</th>
+                                <th scope="col"><span class="sr-only">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="userRows"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+        </section>
+
+        <p class="prototype-note">Medicine records are securely shared with your pharmacy team.</p>
     </main>
 
     <dialog class="medicine-dialog" id="medicineDialog" aria-labelledby="dialogTitle">
-        <form id="medicineForm">
-            <div class="dialog-heading">
+        <form id="medicineForm" class="dialog-body">
+            <div class="dialog-header">
                 <div>
                     <p class="eyebrow">INVENTORY ITEM</p>
                     <h2 id="dialogTitle">Add medicine</h2>
                 </div>
-                <button class="icon-button" id="closeDialogButton" type="button" aria-label="Close dialog">×</button>
+                <button class="dialog-close" id="closeDialogButton" type="button" aria-label="Close dialog">×</button>
             </div>
             <input id="medicineId" name="id" type="hidden">
-            <div class="form-grid">
-                <label class="form-field full-width">
+            <div class="dialog-fields-two">
+                <label class="form-field">
                     <span>Medicine name <b aria-hidden="true">*</b></span>
                     <input name="name" type="text" maxlength="100" autocomplete="off" required>
                 </label>
@@ -147,13 +320,13 @@
                     <span>Low-stock threshold <b aria-hidden="true">*</b></span>
                     <input name="lowStockThreshold" type="number" min="1" step="1" value="10" required>
                 </label>
-                <label class="form-field full-width">
+                <label class="form-field">
                     <span>Expiry date <b aria-hidden="true">*</b></span>
                     <input name="expiryDate" type="date" required>
                 </label>
             </div>
             <p class="form-error" id="formError" role="alert" hidden></p>
-            <div class="dialog-actions">
+            <div class="form-actions">
                 <button class="button button-secondary" id="cancelDialogButton" type="button">Cancel</button>
                 <button class="button button-primary" id="saveMedicineButton" type="submit">Save medicine</button>
             </div>

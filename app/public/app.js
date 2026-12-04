@@ -18,11 +18,32 @@ const appNoticeText = document.querySelector("#appNoticeText");
 const importBrowserDataButton = document.querySelector("#importBrowserDataButton");
 const formError = document.querySelector("#formError");
 const saveMedicineButton = document.querySelector("#saveMedicineButton");
+const loginPanel = document.querySelector("#loginPanel");
+const applicationShell = document.querySelector("#applicationShell");
+const loginForm = document.querySelector("#loginForm");
+const loginError = document.querySelector("#loginError");
+const setupNotice = document.querySelector("#setupNotice");
+const loginButton = document.querySelector("#loginButton");
+const accountControls = document.querySelector("#accountControls");
+const accountLabel = document.querySelector("#accountLabel");
+const logoutButton = document.querySelector("#logoutButton");
+const usersPanel = document.querySelector("#usersPanel");
+const userForm = document.querySelector("#userForm");
+const userFormError = document.querySelector("#userFormError");
+const createUserButton = document.querySelector("#createUserButton");
+const userRows = document.querySelector("#userRows");
+const teamNavButton = document.querySelector("#teamNavButton");
+const dashboardAddButton = document.querySelector("#dashboardAddButton");
+const quickAddButton = document.querySelector("#quickAddButton");
+const attentionList = document.querySelector("#attentionList");
+const dashboardDate = document.querySelector("#dashboardDate");
+const pageNavButtons = [...document.querySelectorAll(".page-nav-button")];
 let medicines = [];
 let legacyMedicines = [];
 let legacyReadError = "";
 let apiConnected = false;
 let migrationInProgress = false;
+let currentUser = null;
 
 function showNotice(message, canImport = false) {
     appNoticeText.textContent = message;
@@ -100,9 +121,58 @@ async function requestJson(url, options = {}) {
         }
     }
     if (!response.ok) {
-        throw new Error(payload && payload.error ? payload.error : `Request failed (${response.status}).`);
+        const error = new Error(payload && payload.error ? payload.error : `Request failed (${response.status}).`);
+        error.status = response.status;
+        if (response.status === 401 && !url.startsWith("/api/auth/")) {
+            showLogin("");
+        }
+        throw error;
     }
     return payload;
+}
+
+function showLogin(message = "") {
+    currentUser = null;
+    applicationShell.hidden = true;
+    loginPanel.hidden = false;
+    accountControls.hidden = true;
+    loginError.textContent = message;
+    loginError.hidden = !message;
+}
+
+function showApplication(user) {
+    currentUser = user;
+    loginPanel.hidden = true;
+    applicationShell.hidden = false;
+    accountControls.hidden = false;
+    accountLabel.textContent = `${user.email} · ${user.role === "admin" ? "Administrator" : "Pharmacist"}`;
+    usersPanel.hidden = user.role !== "admin";
+    teamNavButton.hidden = user.role !== "admin";
+    navigateToPage("overviewPage");
+}
+
+function navigateToPage(pageId) {
+    if (pageId === "teamPage" && (!currentUser || currentUser.role !== "admin")) {
+        return;
+    }
+
+    const targetPage = document.getElementById(pageId);
+    if (!targetPage || !targetPage.classList.contains("app-page")) {
+        return;
+    }
+
+    document.querySelectorAll(".app-page").forEach((page) => {
+        page.hidden = page !== targetPage;
+    });
+    pageNavButtons.forEach((button) => {
+        const isCurrent = button.dataset.pageTarget === pageId;
+        button.classList.toggle("is-active", isCurrent);
+        if (isCurrent) {
+            button.setAttribute("aria-current", "page");
+        } else {
+            button.removeAttribute("aria-current");
+        }
+    });
 }
 
 async function loadInventory() {
@@ -142,15 +212,15 @@ function daysUntilExpiry(expiryDate) {
 function medicineStatus(medicine) {
     const daysLeft = daysUntilExpiry(medicine.expiryDate);
     if (daysLeft < 0) {
-        return { label: "Expired", className: "badge-expired" };
+        return { label: "Expired", className: "stock-out" };
     }
     if (medicine.quantity <= medicine.lowStockThreshold) {
-        return { label: "Low stock", className: "badge-low" };
+        return { label: "Low stock", className: "stock-low" };
     }
     if (daysLeft <= EXPIRY_WINDOW_DAYS) {
-        return { label: "Expiring soon", className: "badge-expiring" };
+        return { label: "Expiring soon", className: "stock-low" };
     }
-    return { label: "In stock", className: "badge-good" };
+    return { label: "In stock", className: "stock-ok" };
 }
 
 function isExpiringSoon(medicine) {
@@ -180,8 +250,8 @@ function createMedicineRow(medicine) {
     const row = document.createElement("tr");
     const medicineCell = document.createElement("td");
     const medicineInfo = document.createElement("div");
+    medicineInfo.className = "medicine-name-cell";
     const name = document.createElement("strong");
-    name.className = "medicine-name";
     name.textContent = medicine.name;
     medicineInfo.append(name);
 
@@ -200,27 +270,30 @@ function createMedicineRow(medicine) {
     const status = medicineStatus(medicine);
     const statusCell = document.createElement("td");
     const badge = document.createElement("span");
-    badge.className = `status-badge ${status.className}`;
+    badge.className = `stock-status ${status.className}`;
     badge.textContent = status.label;
     statusCell.append(badge);
     row.append(statusCell);
 
     const actions = document.createElement("td");
-    actions.className = "actions-cell";
+    actions.className = "row-actions";
     const editButton = document.createElement("button");
-    editButton.className = "text-button";
+    editButton.className = "button button-quiet";
     editButton.type = "button";
     editButton.textContent = "Edit";
     editButton.setAttribute("aria-label", `Edit ${medicine.name}`);
     editButton.addEventListener("click", () => openMedicineDialog(medicine));
 
-    const deleteButton = document.createElement("button");
-    deleteButton.className = "text-button text-button-danger";
-    deleteButton.type = "button";
-    deleteButton.textContent = "Delete";
-    deleteButton.setAttribute("aria-label", `Delete ${medicine.name}`);
-    deleteButton.addEventListener("click", () => deleteMedicine(medicine));
-    actions.append(editButton, deleteButton);
+    actions.append(editButton);
+    if (currentUser && currentUser.role === "admin") {
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "button button-quiet button-danger";
+        deleteButton.type = "button";
+        deleteButton.textContent = "Delete";
+        deleteButton.setAttribute("aria-label", `Delete ${medicine.name}`);
+        deleteButton.addEventListener("click", () => deleteMedicine(medicine));
+        actions.append(deleteButton);
+    }
     row.append(actions);
     return row;
 }
@@ -275,6 +348,160 @@ function render() {
         emptyAddButton.hidden = hasInventory || !apiConnected;
     }
     addMedicineButton.disabled = !apiConnected;
+    dashboardAddButton.disabled = !apiConnected;
+    quickAddButton.disabled = !apiConnected;
+    renderDashboard();
+}
+
+function renderDashboard() {
+    dashboardDate.textContent = new Intl.DateTimeFormat(undefined, {
+        weekday: "long",
+        month: "long",
+        day: "numeric"
+    }).format(new Date()).toUpperCase();
+
+    const alerts = [];
+    for (const medicine of medicines) {
+        const daysLeft = daysUntilExpiry(medicine.expiryDate);
+        if (daysLeft < 0) {
+            alerts.push({
+                priority: 0,
+                icon: "!",
+                title: medicine.name,
+                detail: `Expired ${formatExpiryDate(medicine.expiryDate)}`,
+                label: "Expired",
+                className: "alert-danger"
+            });
+        }
+        if (medicine.quantity <= medicine.lowStockThreshold) {
+            alerts.push({
+                priority: 1,
+                icon: "↓",
+                title: medicine.name,
+                detail: `${medicine.quantity} units left · threshold ${medicine.lowStockThreshold}`,
+                label: "Low stock",
+                className: "alert-warning"
+            });
+        }
+        if (daysLeft >= 0 && daysLeft <= EXPIRY_WINDOW_DAYS) {
+            alerts.push({
+                priority: 2,
+                icon: "◷",
+                title: medicine.name,
+                detail: daysLeft === 0 ? "Expires today" : `Expires in ${daysLeft} days`,
+                label: "Expiring",
+                className: "alert-info"
+            });
+        }
+    }
+
+    alerts.sort((first, second) => first.priority - second.priority);
+    const visibleAlerts = alerts.slice(0, 5).map((alert) => {
+        const row = document.createElement("article");
+        row.className = "attention-item";
+
+        const icon = document.createElement("span");
+        icon.className = `attention-icon ${alert.className}`;
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = alert.icon;
+
+        const details = document.createElement("div");
+        details.className = "attention-details";
+        const title = document.createElement("strong");
+        title.textContent = alert.title;
+        const description = document.createElement("span");
+        description.textContent = alert.detail;
+        details.append(title, description);
+
+        const badge = document.createElement("span");
+        badge.className = `attention-badge ${alert.className}`;
+        badge.textContent = alert.label;
+        row.append(icon, details, badge);
+        return row;
+    });
+
+    if (visibleAlerts.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "attention-empty";
+        const mark = document.createElement("span");
+        mark.className = "attention-empty-mark";
+        mark.setAttribute("aria-hidden", "true");
+        mark.textContent = "✓";
+        const message = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = "Everything looks clear";
+        const detail = document.createElement("p");
+        detail.textContent = "No low-stock or upcoming expiry alerts right now.";
+        message.append(title, detail);
+        empty.append(mark, message);
+        visibleAlerts.push(empty);
+    }
+    attentionList.replaceChildren(...visibleAlerts);
+}
+
+function showUserFormError(message) {
+    userFormError.textContent = message;
+    userFormError.hidden = !message;
+}
+
+function renderUsers(users) {
+    userRows.replaceChildren(...users.map((user) => {
+        const row = document.createElement("tr");
+        row.append(createCell("", user.email));
+
+        const roleCell = document.createElement("td");
+        const roleBadge = document.createElement("span");
+        roleBadge.className = `role-badge role-${user.role}`;
+        roleBadge.textContent = user.role === "admin" ? "Administrator" : "Pharmacist";
+        roleCell.append(roleBadge);
+        row.append(roleCell);
+
+        const actions = document.createElement("td");
+        actions.className = "row-actions";
+        const editor = document.createElement("div");
+        editor.className = "role-editor";
+        const roleSelect = document.createElement("select");
+        roleSelect.setAttribute("aria-label", `Role for ${user.email}`);
+        for (const role of ["admin", "pharmacist"]) {
+            const option = document.createElement("option");
+            option.value = role;
+            option.textContent = role === "admin" ? "Administrator" : "Pharmacist";
+            roleSelect.append(option);
+        }
+        roleSelect.value = user.role;
+
+        const saveButton = document.createElement("button");
+        saveButton.className = "button button-quiet";
+        saveButton.type = "button";
+        saveButton.textContent = "Update";
+        saveButton.addEventListener("click", async () => {
+            saveButton.disabled = true;
+            showUserFormError("");
+            try {
+                await requestJson(`/api/users/${encodeURIComponent(user.id)}/role`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ role: roleSelect.value })
+                });
+                await loadUsers();
+            } catch (error) {
+                showUserFormError(`Could not update ${user.email}: ${error.message}`);
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
+        editor.append(roleSelect, saveButton);
+        actions.append(editor);
+        row.append(actions);
+        return row;
+    }));
+}
+
+async function loadUsers() {
+    if (!currentUser || currentUser.role !== "admin") {
+        userRows.replaceChildren();
+        return;
+    }
+    renderUsers(await requestJson("/api/users"));
 }
 
 function setFormError(message) {
@@ -359,12 +586,84 @@ async function importBrowserRecords() {
 }
 
 addMedicineButton.addEventListener("click", () => openMedicineDialog(null));
+dashboardAddButton.addEventListener("click", () => openMedicineDialog(null));
+quickAddButton.addEventListener("click", () => openMedicineDialog(null));
 emptyAddButton.addEventListener("click", () => openMedicineDialog(null));
 document.querySelector("#closeDialogButton").addEventListener("click", () => medicineDialog.close());
 document.querySelector("#cancelDialogButton").addEventListener("click", () => medicineDialog.close());
 medicineSearch.addEventListener("input", render);
 statusFilter.addEventListener("change", render);
 importBrowserDataButton.addEventListener("click", importBrowserRecords);
+document.querySelectorAll("[data-page-target]").forEach((button) => {
+    button.addEventListener("click", () => navigateToPage(button.dataset.pageTarget));
+});
+logoutButton.addEventListener("click", async () => {
+    let message = "";
+    try {
+        await requestJson("/api/auth/logout", { method: "POST" });
+    } catch (error) {
+        message = `Could not end the session cleanly: ${error.message}`;
+    } finally {
+        showLogin(message);
+    }
+});
+
+loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    loginError.textContent = "";
+    loginError.hidden = true;
+    if (!loginForm.reportValidity()) {
+        return;
+    }
+
+    loginButton.disabled = true;
+    const formData = new FormData(loginForm);
+    try {
+        const result = await requestJson("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({
+                email: String(formData.get("email")),
+                password: String(formData.get("password"))
+            })
+        });
+        loginForm.reset();
+        showApplication(result.user);
+        await loadInventory();
+        await loadUsers();
+    } catch (error) {
+        loginError.textContent = error.message;
+        loginError.hidden = false;
+    } finally {
+        loginButton.disabled = false;
+    }
+});
+
+userForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showUserFormError("");
+    if (!userForm.reportValidity()) {
+        return;
+    }
+
+    createUserButton.disabled = true;
+    const formData = new FormData(userForm);
+    try {
+        await requestJson("/api/users", {
+            method: "POST",
+            body: JSON.stringify({
+                email: String(formData.get("email")),
+                password: String(formData.get("password")),
+                role: String(formData.get("role"))
+            })
+        });
+        userForm.reset();
+        await loadUsers();
+    } catch (error) {
+        showUserFormError(error.message);
+    } finally {
+        createUserButton.disabled = false;
+    }
+});
 
 medicineForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -407,6 +706,27 @@ medicineForm.addEventListener("submit", async (event) => {
     }
 });
 
-showNotice("Connecting to the shared inventory...");
+async function initializeApp() {
+    try {
+        const result = await requestJson("/api/auth/me");
+        showApplication(result.user);
+        await loadInventory();
+        await loadUsers();
+    } catch (error) {
+        if (error.status === 401) {
+            showLogin("");
+            try {
+                const setupStatus = await requestJson("/api/auth/setup-status");
+                setupNotice.hidden = setupStatus.configured;
+            } catch (setupError) {
+                loginError.textContent = `Could not check account setup: ${setupError.message}`;
+                loginError.hidden = false;
+            }
+            return;
+        }
+        showLogin(`Could not connect to the application: ${error.message}`);
+    }
+}
+
 render();
-loadInventory();
+initializeApp();

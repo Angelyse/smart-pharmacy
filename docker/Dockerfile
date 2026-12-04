@@ -11,7 +11,7 @@ COPY app/package*.json ./
 RUN npm ci --omit=dev
 
 # Copy application files
-COPY --chown=node:node app/server.js app/validation.js ./
+COPY --chown=node:node app/server.js app/auth.js app/validation.js ./
 COPY --chown=node:node app/public ./public
 
 # Run as a non-root user

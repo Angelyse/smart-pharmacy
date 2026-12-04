@@ -12,6 +12,10 @@ services:
       DB_NAME: ${DB_NAME:-smart_pharmacy}
       DB_USER: ${DB_USER:-pharmacy_app}
       DB_PASSWORD: ""
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      ALLOW_WEAK_BOOTSTRAP_PASSWORD: ${ALLOW_WEAK_BOOTSTRAP_PASSWORD:-false}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       DB_SSL_CA: /etc/mysql-certs/ca.pem
       DB_SSL_SERVER_CERT: /etc/mysql-certs/server-cert.pem
     ports:

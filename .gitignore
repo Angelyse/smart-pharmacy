@@ -29,3 +29,19 @@ kubernetes/certs/
 kubernetes/secrets/
 kubernetes/*.local.yaml
 .secrets/
+
+# Minikube executable
+minikube-linux-amd64
+
+# Kubernetes local files
+.minikube/
+.kube/
+
+# Environment files
+.env
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp

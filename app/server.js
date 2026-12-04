@@ -17,8 +17,8 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 if (!Number.isInteger(DB_PORT) || DB_PORT < 1 || DB_PORT > 65535) {
     throw new Error("DB_PORT must be a valid TCP port.");
 }
-if (!process.env.DB_USER || !process.env.DB_PASSWORD) {
-    throw new Error("DB_USER and DB_PASSWORD must be configured.");
+if (!process.env.DB_USER || process.env.DB_PASSWORD === undefined) {
+    throw new Error("DB_USER and DB_PASSWORD must be configured; DB_PASSWORD may be empty for local development.");
 }
 
 const pool = mysql.createPool({

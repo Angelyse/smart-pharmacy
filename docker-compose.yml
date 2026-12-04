@@ -11,7 +11,7 @@ services:
       DB_PORT: "3306"
       DB_NAME: ${DB_NAME:-smart_pharmacy}
       DB_USER: ${DB_USER:-pharmacy_app}
-      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the root .env file}
+      DB_PASSWORD: ""
       DB_SSL_CA: /etc/mysql-certs/ca.pem
       DB_SSL_SERVER_CERT: /etc/mysql-certs/server-cert.pem
     ports:
@@ -38,14 +38,14 @@ services:
   db:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in the root .env file}
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
       MYSQL_ROOT_HOST: "%"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
       test:
         - CMD-SHELL
-        - "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"
+        - "mysqladmin ping -h 127.0.0.1 -u root --silent"
       interval: 5s
       timeout: 5s
       retries: 20

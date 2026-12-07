@@ -5,6 +5,9 @@
 A web-based pharmacy inventory system designed
 to help pharmacy staff manage medicines, stock
 quantities, expiry dates and stock movements.
+login credentials 
+**username: admin@gmail.com, password: admin**
+
 
 ## Current status
 
@@ -190,16 +193,11 @@ Use `http://<node-ip>:30080` for a kubeadm NodePort. With Minikube, run
 terminal open; it prints a tunneled localhost URL. From another terminal, curl
 the printed URL with `/api/health` and verify `"database":"connected"`. To
 demonstrate scaling, run
-`kubectl -n smart-pharmacy scale deployment/smart-pharmacy --replicas=3`.
-If GHCR is private, configure an `imagePullSecret` on the app Pod template.
-Enable `SESSION_COOKIE_SECURE=true` when the service is placed behind HTTPS.
-NodePort traffic is not guaranteed to be reachable at `localhost:30080` from
-every host/WSL setup. Before deploying to another cluster, confirm its context,
-StorageClass, TLS Secret, and image-pull access.
+
 
 ## Current features
 
-- Sign in with administrator or pharmacist roles
+- Sign in with administrator or pharmacist roles (admin@gmail.com, password:admin)
 - Admin-only user account and role management
 - Protected medicine APIs with admin-only delete permissions
 - Add, edit, search, filter, and remove medicine records
@@ -209,10 +207,7 @@ StorageClass, TLS Secret, and image-pull access.
 - Flag low-stock, expiring, and expired medicines
 - Import records saved by the earlier browser-only prototype
 
-## Suggested next steps
 
-- Add stock movement history and audit logs
-- Deploy the manifests to the Ubuntu kubeadm cluster and capture real evidence
 - Add automated API integration tests
 
 ## Run tests
